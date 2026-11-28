@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { TablePanel } from "./TablePanel";
@@ -42,9 +42,14 @@ describe("TablePanel", () => {
     );
 
     await user.click(screen.getByText("搜字段"));
-    await user.type(screen.getByPlaceholderText("输入字段名、描述或备注"), "用户编号");
+    await user.type(
+      screen.getByPlaceholderText("输入字段名、描述或备注"),
+      "用户编号",
+    );
     await user.click(screen.getByRole("checkbox", { name: "所有节点" }));
-    fireEvent.keyDown(screen.getByPlaceholderText("输入字段名、描述或备注"), { key: "Enter" });
+    fireEvent.keyDown(screen.getByPlaceholderText("输入字段名、描述或备注"), {
+      key: "Enter",
+    });
 
     expect(onSearch).toHaveBeenCalledWith("field", "用户编号", true);
   });
@@ -130,6 +135,97 @@ describe("TablePanel", () => {
     expect(onClearSearchMemory).toHaveBeenCalledTimes(1);
   });
 
+  it("renders enough virtual rows for the resized viewport", () => {
+    const resizeObservers: TestResizeObserver[] = [];
+    class TestResizeObserver implements ResizeObserver {
+      readonly targets: Element[] = [];
+
+      constructor(private readonly callback: ResizeObserverCallback) {
+        resizeObservers.push(this);
+      }
+
+      observe(target: Element) {
+        this.targets.push(target);
+      }
+
+      unobserve() {}
+      disconnect() {}
+
+      notify() {
+        this.callback([], this);
+      }
+    }
+
+    const previousResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = TestResizeObserver;
+    try {
+      const tables = Array.from({ length: 24 }, (_, index) => ({
+        ...table,
+        id: `table-${index}`,
+        code: `t_${index}`,
+      }));
+      render(
+        <TablePanel
+          tables={tables}
+          total={tables.length}
+          datasetRevision={1}
+          selectedTableId={null}
+          selectedTableIds={new Set()}
+          loading={false}
+          deleting={false}
+          mode="table"
+          query=""
+          allNodes={false}
+          onSearch={vi.fn()}
+          onSelect={vi.fn()}
+          onToggleSelection={vi.fn()}
+          onClearSelection={vi.fn()}
+          onDelete={vi.fn()}
+          onRequestRange={vi.fn()}
+        />,
+      );
+
+      const body = screen.getByTestId("table-scroll-body");
+      const renderedRows = () =>
+        body.querySelectorAll(".table-virtual-space > .data-grid-row");
+      expect(renderedRows()).toHaveLength(9);
+
+      const bodyObservers = resizeObservers.filter((observer) =>
+        observer.targets.includes(body),
+      );
+      expect(bodyObservers.length).toBeGreaterThan(0);
+      vi.spyOn(body, "getBoundingClientRect").mockReturnValue({
+        x: 0,
+        y: 0,
+        width: 800,
+        height: 384,
+        top: 0,
+        right: 800,
+        bottom: 384,
+        left: 0,
+        toJSON: () => ({}),
+      } as DOMRect);
+      act(() => bodyObservers.forEach((observer) => observer.notify()));
+
+      expect(renderedRows()).toHaveLength(15);
+      const getBodyRect = vi.spyOn(body, "getBoundingClientRect");
+      getBodyRect.mockReturnValue({
+        ...body.getBoundingClientRect(),
+        height: 385,
+      } as DOMRect);
+      act(() => bodyObservers.forEach((observer) => observer.notify()));
+      expect(renderedRows()).toHaveLength(16);
+      getBodyRect.mockReturnValue({
+        ...body.getBoundingClientRect(),
+        height: 390,
+      } as DOMRect);
+      act(() => bodyObservers.forEach((observer) => observer.notify()));
+      expect(renderedRows()).toHaveLength(16);
+    } finally {
+      globalThis.ResizeObserver = previousResizeObserver;
+    }
+  });
+
   it("selects tables and exposes the batch delete action", async () => {
     const user = userEvent.setup();
     const onToggleSelection = vi.fn();
@@ -151,12 +247,18 @@ describe("TablePanel", () => {
       onDelete,
       onRequestRange: vi.fn(),
     };
-    const view = render(<TablePanel {...commonProps} selectedTableIds={new Set()} />);
+    const view = render(
+      <TablePanel {...commonProps} selectedTableIds={new Set()} />,
+    );
 
-    await user.click(screen.getByRole("checkbox", { name: "选择数据表 t_user" }));
+    await user.click(
+      screen.getByRole("checkbox", { name: "选择数据表 t_user" }),
+    );
     expect(onToggleSelection).toHaveBeenCalledWith(table, true);
 
-    view.rerender(<TablePanel {...commonProps} selectedTableIds={new Set([table.id])} />);
+    view.rerender(
+      <TablePanel {...commonProps} selectedTableIds={new Set([table.id])} />,
+    );
     await user.click(screen.getByRole("button", { name: /批量删除/ }));
     expect(onDelete).toHaveBeenCalledWith([table]);
   });

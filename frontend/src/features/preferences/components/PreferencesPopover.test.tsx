@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App as AntApp } from "antd";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +15,10 @@ const setStartupEnabledMock = vi.mocked(setStartupEnabled);
 
 beforeEach(() => {
   getStartupSettingsMock.mockResolvedValue({ supported: true, enabled: false });
-  setStartupEnabledMock.mockResolvedValue({ supported: true, enabled: true });
+  setStartupEnabledMock.mockImplementation(async (enabled) => ({
+    supported: true,
+    enabled,
+  }));
 });
 
 describe("preferences login startup control", () => {
@@ -28,14 +31,21 @@ describe("preferences login startup control", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "打开偏好设置" }));
-    const startupSwitch = await screen.findByRole("switch", {
+    const startupControl = await screen.findByRole("radiogroup", {
       name: "开机自启",
     });
-    expect(startupSwitch).toBeEnabled();
-    await user.click(startupSwitch);
-
+    const startupEnabledOption = screen.getByRole("radio", { name: "开启" });
+    const startupDisabledOption = screen.getByRole("radio", { name: "关闭" });
+    expect(startupControl).toHaveAttribute("aria-label", "开机自启");
+    expect(startupEnabledOption).toBeEnabled();
+    fireEvent.click(startupEnabledOption);
     await waitFor(() =>
       expect(setStartupEnabledMock).toHaveBeenCalledWith(true),
+    );
+
+    fireEvent.click(startupDisabledOption);
+    await waitFor(() =>
+      expect(setStartupEnabledMock).toHaveBeenCalledWith(false),
     );
     expect(getStartupSettingsMock).toHaveBeenCalledOnce();
   });
@@ -53,6 +63,6 @@ describe("preferences login startup control", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "打开偏好设置" }));
-    expect(screen.getByRole("switch", { name: "开机自启" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "开启" })).toBeDisabled();
   });
 });

@@ -22,7 +22,7 @@ import { useGridScrollbarGutter } from "../useGridScrollbarGutter";
 import { HighlightedText } from "./HighlightedText";
 
 const TABLE_ROW_HEIGHT = 32;
-const TABLE_VIEWPORT_HEIGHT = TABLE_ROW_HEIGHT * 6;
+const DEFAULT_TABLE_VIEWPORT_HEIGHT = TABLE_ROW_HEIGHT * 6;
 const TABLE_OVERSCAN = 3;
 
 interface TablePanelProps {
@@ -77,6 +77,9 @@ export function TablePanel({
   const [draftQuery, setDraftQuery] = useState(query);
   const [draftAllNodes, setDraftAllNodes] = useState(allNodes);
   const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(
+    DEFAULT_TABLE_VIEWPORT_HEIGHT,
+  );
   const gridRef = useRef<HTMLDivElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const pendingScrollTopRef = useRef(0);
@@ -102,16 +105,38 @@ export function TablePanel({
     [],
   );
 
+  useEffect(() => {
+    const scrollBody = scrollBodyRef.current;
+    if (!scrollBody) return;
+
+    const updateViewportHeight = () => {
+      const height = scrollBody.getBoundingClientRect().height;
+      if (height <= 0) return;
+      // Virtual rows change only at row boundaries. Avoid rendering the
+      // entire table for every pixel while the split pane is being dragged.
+      const nextHeight =
+        Math.ceil(height / TABLE_ROW_HEIGHT) * TABLE_ROW_HEIGHT;
+      setViewportHeight((currentHeight) =>
+        currentHeight === nextHeight ? currentHeight : nextHeight,
+      );
+    };
+
+    updateViewportHeight();
+    const resizeObserver = new ResizeObserver(updateViewportHeight);
+    resizeObserver.observe(scrollBody);
+    return () => resizeObserver.disconnect();
+  }, []);
+
   const visibleRange = useMemo(() => {
     const firstVisibleIndex = Math.floor(scrollTop / TABLE_ROW_HEIGHT);
     const startIndex = Math.max(0, firstVisibleIndex - TABLE_OVERSCAN);
     const endIndex = Math.min(
       total,
-      Math.ceil((scrollTop + TABLE_VIEWPORT_HEIGHT) / TABLE_ROW_HEIGHT) +
+      Math.ceil((scrollTop + viewportHeight) / TABLE_ROW_HEIGHT) +
         TABLE_OVERSCAN,
     );
     return { startIndex, endIndex };
-  }, [scrollTop, total]);
+  }, [scrollTop, total, viewportHeight]);
 
   const visibleRows = useMemo(
     () =>
@@ -375,10 +400,12 @@ export function TablePanel({
                         {String(index + 1).padStart(2, "0")}
                       </span>
                       <span className="code-cell" title={table.code}>
-                        <HighlightedText
-                          text={table.code || "—"}
-                          query={tableHighlightQuery}
-                        />
+                        <span className="code-cell-text">
+                          <HighlightedText
+                            text={table.code || "—"}
+                            query={tableHighlightQuery}
+                          />
+                        </span>
                       </span>
                       <span
                         className="table-name-cell"

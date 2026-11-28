@@ -607,7 +607,7 @@ def test_fts_search_supports_chinese_codes_incremental_updates_and_like_fallback
     assert search("field", "登录名称")["total"] == 1
 
 
-def test_field_fts_search_uses_one_uncorrelated_index_scan(
+def test_field_search_uses_fts_and_scoped_ranking(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -631,32 +631,41 @@ def test_field_fts_search_uses_one_uncorrelated_index_scan(
         return connection
 
     monkeypatch.setattr(service.database, "connect", traced_connect)
-    result = service.search_tables(
-        project_id=project_id,
-        scope_type="project",
-        scope_path="",
-        mode="field",
-        query="user_name",
-        all_nodes=False,
-        limit=100,
-        offset=0,
-    )
+    for query in ("user_name", "us"):
+        previous_statement_count = len(statements)
+        result = service.search_tables(
+            project_id=project_id,
+            scope_type="project",
+            scope_path="",
+            mode="field",
+            query=query,
+            all_nodes=False,
+            limit=100,
+            offset=0,
+        )
+        assert result["total"] == 1
+        search_statements = [
+            statement
+            for statement in statements[previous_statement_count:]
+            if "FROM model_tables t" in statement
+        ]
+        assert len(search_statements) == 2
 
-    assert result["total"] == 1
-    search_statements = [
-        statement
-        for statement in statements
-        if "FROM model_tables t" in statement and "model_fields_fts MATCH" in statement
-    ]
-    assert len(search_statements) == 2
-    assert all("t.id IN" in statement for statement in search_statements)
-
-    with original_connect() as connection:
-        for statement in search_statements:
-            plan = connection.execute(f"EXPLAIN QUERY PLAN {statement}").fetchall()
-            details = [str(row[3]) for row in plan]
-            assert any("model_fields_fts" in detail for detail in details)
-            assert all("CORRELATED" not in detail.upper() for detail in details)
+        with original_connect() as connection:
+            for statement in search_statements:
+                plan = connection.execute(f"EXPLAIN QUERY PLAN {statement}").fetchall()
+                details = [str(row[3]) for row in plan]
+                if "model_fields_fts MATCH" in statement:
+                    assert any("model_fields_fts" in detail for detail in details)
+                if "SELECT t.id, t.name" in statement:
+                    assert any("CORRELATED" in detail.upper() for detail in details)
+                    assert any(
+                        "SEARCH mf_order USING INDEX idx_fields_table" in detail
+                        for detail in details
+                    )
+                    assert not any(
+                        "SCAN mf_order" in detail for detail in details
+                    )
 
 
 def test_fts_index_rebuilds_when_out_of_sync_or_its_version_changes(tmp_path: Path) -> None:

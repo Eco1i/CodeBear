@@ -38,7 +38,9 @@ interface LauncherDragState {
   moved: boolean;
 }
 
-export const AI_LAUNCHER_POSITION_STORAGE_KEY = "maxiong.ai.launcher-position";
+export const AI_LAUNCHER_POSITION_STORAGE_KEY =
+  "maxiong.ai.launcher-position.v2";
+const LEGACY_AI_LAUNCHER_POSITION_STORAGE_KEY = "maxiong.ai.launcher-position";
 
 const LAUNCHER_SIZE = 58;
 const LAUNCHER_EDGE_INSET = 12;
@@ -135,6 +137,14 @@ export function AiLauncher({
   useLayoutEffect(() => {
     if (positionRef.current) updatePosition(positionRef.current, true);
   }, [updatePosition]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem(LEGACY_AI_LAUNCHER_POSITION_STORAGE_KEY);
+    } catch {
+      // The launcher still uses the CSS bottom-right default without storage.
+    }
+  }, []);
 
   useEffect(() => {
     if (!shortcutEnabled) return undefined;

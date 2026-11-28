@@ -7,7 +7,7 @@ import {
 } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Button, Divider, Popover, Segmented, Switch } from "antd";
+import { Button, Divider, Popover, Segmented } from "antd";
 import { usePreferences } from "../PreferencesProvider";
 import { getStartupSettings, setStartupEnabled } from "../startup";
 import type { StartupSettings } from "../startup";
@@ -102,29 +102,33 @@ export function PreferencesPopover({ children }: PreferencesPopoverProps) {
         />
       </div>
       <Divider />
-      <div className="preferences-startup-setting">
-        <div className="preferences-startup-copy">
-          <span className="preferences-setting-label">
-            <LoginOutlined aria-hidden="true" />
-            {t("preferences.startup")}
-          </span>
-          {startupError && (
-            <span className="preferences-startup-hint is-error" role="alert">
-              {startupError}
-            </span>
-          )}
-        </div>
-        <Switch
+      <div
+        className="preferences-setting preferences-startup-setting"
+        aria-busy={startupLoading || startupSaving}
+      >
+        <span className="preferences-setting-label">
+          <LoginOutlined aria-hidden="true" />
+          {t("preferences.startup")}
+        </span>
+        <Segmented
           size="small"
-          checked={startupSettings?.enabled ?? false}
-          loading={startupLoading || startupSaving}
+          value={startupSettings?.enabled ? "enabled" : "disabled"}
+          aria-label={t("preferences.startup")}
+          options={[
+            { label: t("preferences.startup.enabled"), value: "enabled" },
+            { label: t("preferences.startup.disabled"), value: "disabled" },
+          ]}
           disabled={
             !startupSettings?.supported || startupLoading || startupSaving
           }
-          aria-label={t("preferences.startup")}
-          onChange={(enabled) => void handleStartupChange(enabled)}
+          onChange={(value) => void handleStartupChange(value === "enabled")}
         />
       </div>
+      {startupError && (
+        <span className="preferences-startup-hint is-error" role="alert">
+          {startupError}
+        </span>
+      )}
     </div>
   );
 

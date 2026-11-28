@@ -179,6 +179,22 @@
   user-select: none;
 }
 
+.sidebar-resizer::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: rgba(52, 120, 212, 0.75);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sidebar-resizer.is-dragging::before {
+  opacity: 1;
+}
+
 .sidebar-resizer::after {
   position: absolute;
   top: calc(50% - 21px);
