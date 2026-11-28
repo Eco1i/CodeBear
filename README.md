@@ -12,7 +12,7 @@
 
 CodeBear is built for database designers, backend engineers, and data-governance teams that need to inspect and maintain PowerDesigner PDM files over time. It organizes models by project and brings table and field search, dictionary maintenance, relationship review, and DDL export into one local workspace—without uploading complete PDM files to an online service.
 
-- **Latest stable version:** `v1.8.0`
+- **Latest stable version:** `v1.8.1`
 - **Supported systems:** Windows 10/11 x64; macOS 13+ on Apple Silicon
 - **How it runs:** the desktop app starts a local service and opens the workspace in your browser
 
@@ -57,12 +57,12 @@ Choose a light or dark theme and switch the application interface between Chines
 
 ## Download
 
-Download the package and SHA-256 checksum for your platform from [GitHub Releases](https://github.com/Eco1i/CodeBear/releases).
+Download the package and SHA-256 checksum for your platform from [CodeBear v1.8.1 on GitHub Releases](https://github.com/Eco1i/CodeBear/releases/tag/v1.8.1).
 
 | Platform | Package |
 | --- | --- |
-| Windows 10/11 x64 | `CodeBear-v1.8.0-win-x64.zip` |
-| macOS 13+ Apple Silicon | `CodeBear-v1.8.0-mac-arm64.dmg` |
+| Windows 10/11 x64 | `CodeBear-v1.8.1-win-x64.zip` |
+| macOS 13+ Apple Silicon | `CodeBear-v1.8.1-mac-arm64.dmg` |
 
 Windows and macOS packages are independent. The macOS build supports Apple Silicon only; Intel Macs are not currently supported.
 
