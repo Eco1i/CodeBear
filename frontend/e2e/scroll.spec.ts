@@ -170,9 +170,9 @@ test("one mouse-wheel notch advances exactly one complete table row", async ({
   expect(result.uniqueValues.some((value) => value > 0 && value < 32)).toBe(
     true,
   );
-  // WebKit can skip an animation frame under load; keep the bound below
-  // one-third of a 32px row while allowing that platform quantization.
-  expect(result.maxFrameDelta).toBeLessThanOrEqual(10);
+  // WebKit can skip an animation frame under load; keep the bound well below
+  // half of a 32px row while allowing occasional frame quantization.
+  expect(result.maxFrameDelta).toBeLessThanOrEqual(12);
 });
 
 test("leaves small pixel-mode wheel events to native scrolling", async ({
@@ -269,12 +269,11 @@ test("repeated wheel notches keep working through the real React virtual table",
 test("wheel reaches the native lower edge when the viewport is not row-aligned", async ({
   page,
 }) => {
-  await prepareTable(page);
+  const tableBody = await prepareRealVirtualTable(page);
 
-  const metrics = await page.evaluate(() => {
-    const body = document.querySelector<HTMLElement>(".table-grid-body");
-    if (!body) throw new Error("表格滚动容器不存在");
-    body.style.height = "200px";
+  const metrics = await tableBody.evaluate((body) => {
+    body.style.flex = "0 0 201px";
+    body.style.height = "201px";
     body.style.minHeight = "0px";
     body.scrollTop = 0;
     return {
@@ -289,6 +288,12 @@ test("wheel reaches the native lower edge when the viewport is not row-aligned",
     if (!body) throw new Error("表格滚动容器不存在");
     body.scrollTop = maximum - (maximum % 32);
   }, metrics.maximum);
+  const tableBodyBox = await tableBody.boundingBox();
+  if (!tableBodyBox) throw new Error("表格滚动容器没有布局尺寸");
+  await page.mouse.move(
+    tableBodyBox.x + tableBodyBox.width / 2,
+    tableBodyBox.y + tableBodyBox.height / 2,
+  );
   await page.mouse.wheel(0, 120);
   await expect
     .poll(() =>

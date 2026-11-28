@@ -36,9 +36,13 @@ import { useAiLayout } from "./features/ai/useAiLayout";
 import { LazyFeatureOverlays } from "./features/shell/LazyFeatureOverlays";
 import {
   SIDEBAR_MAX_WIDTH,
-  SIDEBAR_MIN_WIDTH,
   useSidebarResize,
 } from "./features/shell/useSidebarResize";
+import {
+  WORKSPACE_STACK_MAX_RATIO,
+  WORKSPACE_STACK_MIN_RATIO,
+  useWorkspaceStackResize,
+} from "./features/shell/useWorkspaceStackResize";
 import { TrashModal } from "./features/workspace/components/TrashModal";
 import { WorkspaceDialog } from "./features/workspace/components/WorkspaceDialog";
 import {
@@ -197,15 +201,29 @@ export default function App() {
   const {
     appRootRef,
     sidebarResizerRef,
-    sidebarResizing,
     rootStyle: appRootStyle,
     effectiveWidth: effectiveSidebarWidth,
+    minimumWidth: effectiveSidebarMinimumWidth,
     startResize: startSidebarResize,
     moveResize: moveSidebarResize,
     finishResize: finishSidebarResize,
     commitResize: commitSidebarResize,
+    resetToDefault: resetSidebarResize,
     resizeWithKeyboard: resizeSidebarWithKeyboard,
   } = useSidebarResize();
+  const {
+    workspaceStackRef,
+    workspaceStackResizerRef,
+    usesDefaultHeight: workspaceStackUsesDefaultHeight,
+    rootStyle: workspaceStackStyle,
+    effectiveRatio: workspaceStackRatio,
+    startResize: startWorkspaceStackResize,
+    moveResize: moveWorkspaceStackResize,
+    finishResize: finishWorkspaceStackResize,
+    commitResize: commitWorkspaceStackResize,
+    resetToDefault: resetWorkspaceStackResize,
+    resizeWithKeyboard: resizeWorkspaceStackWithKeyboard,
+  } = useWorkspaceStackResize();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importTargetRef = useRef<WorkspaceNode | null>(null);
   const tableQueryRef = useRef<TableQuery | null>(null);
@@ -1438,7 +1456,7 @@ export default function App() {
   return (
     <div
       ref={appRootRef}
-      className={`app-root${sidebarResizing ? " is-sidebar-resizing" : ""}${aiAssistantOpen ? ` ai-assistant-open ai-mode-${aiLayoutMode}` : ""}`}
+      className={`app-root${aiAssistantOpen ? ` ai-assistant-open ai-mode-${aiLayoutMode}` : ""}`}
       style={appRootStyle}
     >
       <header className="app-header">
@@ -1535,15 +1553,16 @@ export default function App() {
         />
         <div
           ref={sidebarResizerRef}
-          className={`sidebar-resizer${sidebarResizing ? " is-dragging" : ""}`}
+          className="sidebar-resizer"
           role="separator"
           aria-label={t("nav.adjustDirectoryWidth")}
           aria-orientation="vertical"
-          aria-valuemin={SIDEBAR_MIN_WIDTH}
+          aria-valuemin={effectiveSidebarMinimumWidth}
           aria-valuemax={SIDEBAR_MAX_WIDTH}
           aria-valuenow={Math.round(effectiveSidebarWidth)}
           tabIndex={0}
           title={t("nav.dragResizeDirectory")}
+          onDoubleClick={resetSidebarResize}
           onPointerDown={startSidebarResize}
           onPointerMove={moveSidebarResize}
           onPointerUp={finishSidebarResize}
@@ -1572,7 +1591,11 @@ export default function App() {
               </span>
             </div>
           </section>
-          <div className="workspace-stack">
+          <div
+            ref={workspaceStackRef}
+            className={`workspace-stack${workspaceStackUsesDefaultHeight ? " is-default-height" : ""}`}
+            style={workspaceStackStyle}
+          >
             <TablePanel
               tables={tables}
               total={tableTotal}
@@ -1595,6 +1618,25 @@ export default function App() {
               preferredTableIds={preferredTableIds}
               onSmartRankingChange={changeSmartRanking}
               onClearSearchMemory={clearSearchMemory}
+            />
+            <div
+              ref={workspaceStackResizerRef}
+              className="workspace-stack-resizer"
+              role="separator"
+              aria-label={t("nav.adjustWorkspacePanelHeight")}
+              aria-orientation="horizontal"
+              aria-valuemin={Math.round(WORKSPACE_STACK_MIN_RATIO * 100)}
+              aria-valuemax={Math.round(WORKSPACE_STACK_MAX_RATIO * 100)}
+              aria-valuenow={Math.round(workspaceStackRatio * 100)}
+              tabIndex={0}
+              title={t("nav.dragResizeWorkspacePanels")}
+              onDoubleClick={resetWorkspaceStackResize}
+              onPointerDown={startWorkspaceStackResize}
+              onPointerMove={moveWorkspaceStackResize}
+              onPointerUp={finishWorkspaceStackResize}
+              onPointerCancel={commitWorkspaceStackResize}
+              onLostPointerCapture={commitWorkspaceStackResize}
+              onKeyDown={resizeWorkspaceStackWithKeyboard}
             />
             <FieldPanel
               ref={fieldPanelRef}

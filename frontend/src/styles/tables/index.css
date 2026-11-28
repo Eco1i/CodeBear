@@ -283,12 +283,17 @@
 
 .table-list-grid {
   position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
   overflow-x: hidden;
 }
 
 .table-grid-body {
-  height: 192px;
-  min-height: 192px;
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
   min-width: 0;
   overflow-x: hidden;
   overflow-y: auto;
@@ -558,6 +563,13 @@
   font-weight: 700;
 }
 
+.code-cell-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .field-dictionary-trigger {
   max-width: 100%;
   overflow: hidden;
@@ -720,6 +732,8 @@
 
 .table-panel {
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 
 .table-tabs {

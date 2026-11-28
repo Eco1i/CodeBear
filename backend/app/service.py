@@ -1898,26 +1898,31 @@ class WorkspaceService:
             prefix = f"{_like_escape(needle)}%"
             contains = f"%{_like_escape(needle)}%"
             if mode == "field":
+                # Keep ranking lookups scoped to each candidate table; global IN
+                # subqueries force full scans for LIKE '%query%' searches.
                 exact_match = """
-                    t.id IN (
-                        SELECT mf_order.table_id FROM model_fields mf_order
-                        WHERE mf_order.code = ? COLLATE NOCASE
-                           OR mf_order.name = ? COLLATE NOCASE
+                    EXISTS (
+                        SELECT 1 FROM model_fields mf_order
+                        WHERE mf_order.table_id = t.id
+                          AND (mf_order.code = ? COLLATE NOCASE
+                               OR mf_order.name = ? COLLATE NOCASE)
                     )
                 """
                 prefix_match = """
-                    t.id IN (
-                        SELECT mf_order.table_id FROM model_fields mf_order
-                        WHERE mf_order.code LIKE ? ESCAPE '\\' COLLATE NOCASE
-                           OR mf_order.name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                    EXISTS (
+                        SELECT 1 FROM model_fields mf_order
+                        WHERE mf_order.table_id = t.id
+                          AND (mf_order.code LIKE ? ESCAPE '\\' COLLATE NOCASE
+                               OR mf_order.name LIKE ? ESCAPE '\\' COLLATE NOCASE)
                     )
                 """
                 contains_match = """
-                    t.id IN (
-                        SELECT mf_order.table_id FROM model_fields mf_order
-                        WHERE mf_order.code LIKE ? ESCAPE '\\' COLLATE NOCASE
-                           OR mf_order.name LIKE ? ESCAPE '\\' COLLATE NOCASE
-                           OR mf_order.comment LIKE ? ESCAPE '\\' COLLATE NOCASE
+                    EXISTS (
+                        SELECT 1 FROM model_fields mf_order
+                        WHERE mf_order.table_id = t.id
+                          AND (mf_order.code LIKE ? ESCAPE '\\' COLLATE NOCASE
+                               OR mf_order.name LIKE ? ESCAPE '\\' COLLATE NOCASE
+                               OR mf_order.comment LIKE ? ESCAPE '\\' COLLATE NOCASE)
                     )
                 """
                 match_params = [needle, needle, prefix, prefix, contains, contains, contains]

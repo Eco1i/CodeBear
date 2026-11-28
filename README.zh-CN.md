@@ -12,7 +12,7 @@
 
 码熊面向需要长期查看和维护 PowerDesigner PDM 的数据库设计、后端研发和数据治理人员。它按项目管理 PDM，在一个工作台中完成表与字段检索、数据字典维护、关系梳理和建表脚本导出，无需把完整 PDM 上传到在线服务。
 
-- **当前稳定版本：** `v1.8.0`
+- **当前稳定版本：** `v1.8.1`
 - **支持系统：** Windows 10/11 x64；macOS 13 及以上 Apple Silicon
 - **运行方式：** 桌面程序启动本机服务，并在浏览器中打开工作台
 
@@ -57,12 +57,12 @@
 
 ## 下载
 
-请前往 [GitHub Releases](https://github.com/Eco1i/CodeBear/releases) 下载对应平台的安装包和 SHA-256 校验文件。
+请前往 [CodeBear v1.8.1 发布页面](https://github.com/Eco1i/CodeBear/releases/tag/v1.8.1) 下载对应平台的安装包和 SHA-256 校验文件。
 
 | 平台 | 安装包 |
 | --- | --- |
-| Windows 10/11 x64 | `CodeBear-v1.8.0-win-x64.zip` |
-| macOS 13+ Apple Silicon | `CodeBear-v1.8.0-mac-arm64.dmg` |
+| Windows 10/11 x64 | `CodeBear-v1.8.1-win-x64.zip` |
+| macOS 13+ Apple Silicon | `CodeBear-v1.8.1-mac-arm64.dmg` |
 
 Windows 和 macOS 安装包不能混用。macOS 版仅支持 Apple Silicon（M 系列芯片），暂不支持 Intel Mac。
 

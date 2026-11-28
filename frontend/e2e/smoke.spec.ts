@@ -148,12 +148,47 @@ test.describe
       ).toBeVisible();
     });
 
+    test("resets a legacy AI launcher position to the bottom-right default", async ({
+      page,
+    }, testInfo) => {
+      const viewport = { width: 1_200, height: 800 };
+      const legacyPositionKey = "maxiong.ai.launcher-position";
+      const currentPositionKey = "maxiong.ai.launcher-position.v2";
+      await page.setViewportSize(viewport);
+      await page.addInitScript((key) => {
+        window.localStorage.setItem(key, JSON.stringify({ x: 120, y: 160 }));
+      }, legacyPositionKey);
+      await page.goto("/");
+
+      const launcher = page.locator(".ai-launcher");
+      await expect(launcher).toBeVisible();
+      await expect(launcher).toHaveCSS("right", "18px");
+      await expect(launcher).toHaveCSS("bottom", "18px");
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (key) => window.localStorage.getItem(key),
+            legacyPositionKey,
+          ),
+        )
+        .toBeNull();
+      const currentPosition = await page.evaluate(
+        (key) => window.localStorage.getItem(key),
+        currentPositionKey,
+      );
+      expect(currentPosition).toBeNull();
+      await page.screenshot({
+        path: testInfo.outputPath("ai-launcher-bottom-right.png"),
+        animations: "disabled",
+      });
+    });
+
     test("keeps an idle AI launcher where the user left it", async ({
       page,
     }) => {
       const viewport = { width: 1_200, height: 800 };
       const storedPosition = { x: 900, y: 320 };
-      const positionStorageKey = "maxiong.ai.launcher-position";
+      const positionStorageKey = "maxiong.ai.launcher-position.v2";
       await page.setViewportSize(viewport);
       await page.goto("/");
       await page.evaluate(
@@ -193,7 +228,7 @@ test.describe
       page,
     }) => {
       const viewport = { width: 1_200, height: 800 };
-      const positionStorageKey = "maxiong.ai.launcher-position";
+      const positionStorageKey = "maxiong.ai.launcher-position.v2";
       await page.setViewportSize(viewport);
       await page.goto("/");
       await page.evaluate((key) => {
@@ -455,9 +490,14 @@ test.describe
       ).toBeHidden();
       await captureVisual(page, "workspace");
 
+      await tableSearch.fill("account");
+      await tableSearch.press("Enter");
       const tableCodeCell = page
         .locator(".table-list-row .code-cell")
         .filter({ hasText: "t_account_user" });
+      await expect(tableCodeCell.locator("mark.search-highlight")).toHaveText(
+        "account",
+      );
       const tableCodeRange = await tableCodeCell.evaluate((element) => {
         const range = document.createRange();
         range.selectNodeContents(element);
@@ -473,17 +513,20 @@ test.describe
         { steps: 8 },
       );
       await expect
-        .poll(() => page.evaluate(() => window.getSelection()?.toString() ?? ""))
+        .poll(() =>
+          page.evaluate(() => window.getSelection()?.toString() ?? ""),
+        )
         .toBe("t_account_user");
       await page.mouse.up();
       await expect
-        .poll(() => page.evaluate(() => window.getSelection()?.toString() ?? ""))
+        .poll(() =>
+          page.evaluate(() => window.getSelection()?.toString() ?? ""),
+        )
         .toBe("t_account_user");
       if (browserName === "chromium") {
-        await page.context().grantPermissions([
-          "clipboard-read",
-          "clipboard-write",
-        ]);
+        await page
+          .context()
+          .grantPermissions(["clipboard-read", "clipboard-write"]);
         await page.keyboard.press("Control+C");
         await expect
           .poll(() => page.evaluate(() => navigator.clipboard.readText()))
@@ -839,6 +882,8 @@ test.describe
       const root = page.locator(".app-root");
       const navigator = page.locator(".project-navigator");
       const resizer = page.locator(".sidebar-resizer");
+      await expect(resizer).toHaveAttribute("title", "拖动调整目录宽度");
+      await expect(navigator).toHaveCSS("width", "300px");
       const box = await resizer.boundingBox();
       expect(box).not.toBeNull();
       await page.mouse.move(box!.x + box!.width / 2, box!.y + 120);
@@ -846,26 +891,31 @@ test.describe
       await page.mouse.move(box!.x + box!.width / 2 + 80, box!.y + 120);
 
       await expect
-        .poll(() =>
-          resizer.evaluate((element) => ({
-            transform: (element as HTMLElement).style.transform,
-            width: element.getAttribute("aria-valuenow"),
-            liveWidth: (
-              element.closest(".app-root") as HTMLElement
-            ).style.getPropertyValue("--sidebar-width"),
-          })),
-        )
-        .toEqual({ transform: "", width: "409", liveWidth: "409px" });
-      expect(
-        await navigator.evaluate(
-          (element) => element.getBoundingClientRect().width,
-        ),
-      ).toBe(409);
-      expect(
-        await root.evaluate((element) =>
-          (element as HTMLElement).style.getPropertyValue("--sidebar-width"),
-        ),
-      ).toBe("409px");
+        .poll(() => resizer.boundingBox().then((rect) => rect!.x - box!.x))
+        .toBeGreaterThan(70);
+      await expect(resizer).toHaveAttribute("aria-valuenow", "383");
+      await expect(navigator).toHaveCSS("width", "300px");
+      await expect(root).toHaveCSS("--sidebar-width", "300px");
+      await expect(root).toHaveClass(/is-sidebar-resizing/);
+      const sidebarGuide = await resizer.evaluate((element) => {
+        const style = getComputedStyle(element, "::before");
+        return {
+          width: style.width,
+          color: style.backgroundColor,
+          shadow: style.boxShadow,
+        };
+      });
+      const workspaceGuideColor = await page
+        .locator(".workspace-stack-resizer")
+        .evaluate(
+          (element) => getComputedStyle(element, "::before").backgroundColor,
+        );
+      expect(sidebarGuide).toEqual({
+        width: "2px",
+        color: workspaceGuideColor,
+        shadow: "none",
+      });
+      await captureVisual(page, "sidebar-drag-in-progress");
 
       await page.mouse.up();
       await expect
@@ -881,8 +931,535 @@ test.describe
             (element) => element.getBoundingClientRect().width,
           ),
         )
-        .toBe(409);
-      await expect(root).toHaveCSS("--sidebar-width", "409px");
+        .toBe(383);
+      await expect(root).toHaveCSS("--sidebar-width", "383px");
+      expect(
+        await page.evaluate(() => localStorage.getItem("maxiong.sidebarWidth")),
+      ).toBe("383");
+
+      await page.reload();
+      await expect(navigator).toHaveCSS("width", "383px");
+      await expect(resizer).toHaveAttribute("aria-valuenow", "383");
+      const resetBox = await resizer.boundingBox();
+      expect(resetBox).not.toBeNull();
+      const clickX = resetBox!.x + resetBox!.width / 2;
+      const clickY = resetBox!.y + 120;
+      await page.mouse.move(clickX, clickY);
+      await page.mouse.down({ clickCount: 1 });
+      await page.mouse.move(clickX + 2, clickY);
+      await expect(resizer).not.toHaveClass(/is-dragging/);
+      await captureVisual(page, "sidebar-click-with-small-movement");
+      await page.mouse.up({ clickCount: 1 });
+      await expect(navigator).toHaveCSS("width", "383px");
+      expect(
+        await page.evaluate(() => localStorage.getItem("maxiong.sidebarWidth")),
+      ).toBe("383");
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+      await expect(navigator).toHaveCSS("width", "300px");
+      await expect(root).toHaveCSS("--sidebar-width", "300px");
+      await expect(resizer).toHaveAttribute("aria-valuenow", "300");
+      await expect(resizer).toHaveAttribute("aria-valuemin", "190");
+      expect(
+        await page.evaluate(() => localStorage.getItem("maxiong.sidebarWidth")),
+      ).toBe("300");
+      await expect(
+        page.getByRole("button", { name: "新建项目" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "更多操作" }),
+      ).toBeVisible();
+      await captureVisual(page, "sidebar-resize-reset-default");
+
+      await page.reload();
+      await expect(navigator).toHaveCSS("width", "300px");
+      await expect(resizer).toHaveAttribute("aria-valuenow", "300");
+      await resizer.focus();
+      await page.keyboard.press("Home");
+      await expect(navigator).toHaveCSS("width", "190px");
+      await resizer.dblclick();
+      await expect(navigator).toHaveCSS("width", "300px");
+
+      await page.setViewportSize({ width: 520, height: 900 });
+      await resizer.dblclick();
+      await expect(navigator).toHaveCSS("width", "190px");
+      await expect(resizer).toHaveAttribute("aria-valuenow", "190");
+      await expect(resizer).toHaveAttribute("aria-valuemin", "190");
+      expect(
+        await page.evaluate(() => localStorage.getItem("maxiong.sidebarWidth")),
+      ).toBe("190");
+      await captureVisual(page, "sidebar-resize-narrow-default");
+      await page.reload();
+      await expect(navigator).toHaveCSS("width", "190px");
+      await expect(resizer).toHaveAttribute("aria-valuenow", "190");
+    });
+
+    test("scrolls the project tree without a visible scrollbar", async ({
+      page,
+      browserName,
+    }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize({ width: 1440, height: 620 });
+      await page.goto("/");
+      const prefix = `滚动目录-${browserName}-${Date.now()}`;
+      for (let index = 0; index < 20; index += 1) {
+        const response = await page.request.post("/api/projects", {
+          data: { name: `${prefix}-${index}` },
+        });
+        expect(response.status()).toBe(201);
+      }
+      await page.reload();
+      const tree = page.locator(".navigator-tree");
+      await expect(
+        page.getByRole("treeitem").filter({ hasText: `${prefix}-0` }),
+      ).toBeVisible();
+      const assertHiddenScrollbar = async () => {
+        const style = await tree.evaluate((element) => ({
+          width: getComputedStyle(element).getPropertyValue("scrollbar-width"),
+          webkitDisplay: getComputedStyle(element, "::-webkit-scrollbar")
+            .display,
+          overflowY: getComputedStyle(element).overflowY,
+          scrollHeight: element.scrollHeight,
+          clientHeight: element.clientHeight,
+        }));
+        expect(style.width === "none" || style.webkitDisplay === "none").toBe(
+          true,
+        );
+        expect(style.overflowY).toBe("auto");
+        expect(style.scrollHeight).toBeGreaterThan(style.clientHeight);
+      };
+      await assertHiddenScrollbar();
+      const box = await tree.boundingBox();
+      expect(box).not.toBeNull();
+      await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+      await page.mouse.wheel(0, 400);
+      await expect
+        .poll(() => tree.evaluate((element) => element.scrollTop))
+        .toBeGreaterThan(30);
+      await captureVisual(page, "project-tree-hidden-scrollbar-light");
+      await page.mouse.wheel(0, -400);
+      await expect
+        .poll(() => tree.evaluate((element) => element.scrollTop))
+        .toBeLessThan(5);
+
+      await page.evaluate(() =>
+        localStorage.setItem("codebear.theme-mode.v1", "dark"),
+      );
+      await page.reload();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await expect(
+        page.getByRole("treeitem").filter({ hasText: `${prefix}-19` }),
+      ).toBeVisible();
+      await assertHiddenScrollbar();
+      await page.mouse.wheel(0, 400);
+      await expect
+        .poll(() => tree.evaluate((element) => element.scrollTop))
+        .toBeGreaterThan(30);
+      await captureVisual(page, "project-tree-hidden-scrollbar-dark");
+    });
+
+    test("resizes the table and field panels vertically", async ({
+      page,
+      browserName,
+    }) => {
+      test.setTimeout(75_000);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/");
+      await expect(page.getByText("PDM 数据字典工作台")).toBeVisible();
+
+      const projectName = `上下分隔调整-${browserName}-${Date.now()}`;
+      await page.getByRole("button", { name: "新建项目" }).click();
+      await expect(
+        page.getByRole("dialog", { name: "新建项目" }),
+      ).toBeVisible();
+      await page.getByPlaceholder("请输入名称").fill(projectName);
+      await page.getByRole("button", { name: /确\s*定/ }).click();
+
+      const projectNode = page
+        .getByRole("treeitem")
+        .filter({ hasText: projectName });
+      await expect(projectNode).toBeVisible();
+      const projectsResponse = await page.request.get("/api/projects");
+      expect(projectsResponse.ok()).toBe(true);
+      const project = (
+        (await projectsResponse.json()) as Array<{ id: string; name: string }>
+      ).find((item) => item.name === projectName);
+      expect(project).toBeDefined();
+      const importResponse = await page.request.post("/api/import", {
+        multipart: {
+          project_id: project!.id,
+          parent_path: "",
+          overwrite: "false",
+          files: {
+            name: "sample.pdm",
+            mimeType: "application/xml",
+            buffer: await readFile(fixture),
+          },
+        },
+      });
+      expect(importResponse.ok()).toBe(true);
+      await page.reload();
+      await expect(projectNode).toBeVisible();
+      await projectNode.locator(".ant-tree-switcher").click();
+      const pdmNode = page
+        .getByRole("treeitem")
+        .filter({ hasText: "sample.pdm" });
+      await expect(pdmNode).toBeVisible();
+      await pdmNode.click();
+      const firstTableRow = page
+        .locator(".table-grid-body .data-grid-row")
+        .first();
+      await expect(firstTableRow).toBeVisible();
+      await firstTableRow.locator(".table-row-open").click();
+      await expect(
+        page.locator(".field-grid-body .data-grid-row").first(),
+      ).toBeVisible();
+
+      const tablePanel = page.locator(".table-panel");
+      const tableScrollBody = page.locator(".table-grid-body");
+      const fieldPanel = page.locator(".field-panel");
+      const resizer = page.locator(".workspace-stack-resizer");
+      await expect(resizer).toHaveAttribute(
+        "title",
+        "拖动调整上下区域高度，双击恢复默认",
+      );
+      const initialScrollBodyHeight = await tableScrollBody.evaluate(
+        (element) => element.getBoundingClientRect().height,
+      );
+      expect(Math.abs(initialScrollBodyHeight - 192)).toBeLessThan(2);
+      const initialTableHeight = await tablePanel.evaluate(
+        (element) => element.getBoundingClientRect().height,
+      );
+      expect(Math.abs(initialTableHeight - 278)).toBeLessThan(2);
+      const initialFieldHeight = await fieldPanel.evaluate(
+        (element) => element.getBoundingClientRect().height,
+      );
+      const initialRatio = Number(await resizer.getAttribute("aria-valuenow"));
+      const handle = await resizer.boundingBox();
+      expect(handle).not.toBeNull();
+
+      const dragX = handle!.x + handle!.width / 2;
+      const dragY = handle!.y + handle!.height / 2;
+      await page.mouse.move(dragX, dragY);
+      await page.mouse.down();
+      await page.mouse.move(dragX, dragY + 3);
+      await expect(resizer).not.toHaveClass(/is-dragging/);
+      await page.mouse.up();
+      await expect
+        .poll(() =>
+          tablePanel.evaluate(
+            (element) => element.getBoundingClientRect().height,
+          ),
+        )
+        .toBeCloseTo(initialTableHeight, 0);
+      expect(
+        await page.evaluate(() =>
+          localStorage.getItem("maxiong.workspaceStackRatio.v2"),
+        ),
+      ).toBeNull();
+      await page.mouse.move(dragX, dragY);
+      await page.mouse.down();
+      await page.mouse.move(dragX, dragY + 90, { steps: 5 });
+      await expect
+        .poll(() => resizer.boundingBox().then((rect) => rect!.y - handle!.y))
+        .toBeGreaterThan(50);
+      expect(
+        await tablePanel.evaluate(
+          (element) => element.getBoundingClientRect().height,
+        ),
+      ).toBeCloseTo(initialTableHeight, 0);
+      expect(
+        await tableScrollBody.evaluate(
+          (element) => element.getBoundingClientRect().height,
+        ),
+      ).toBeCloseTo(initialScrollBodyHeight, 0);
+      await expect(page.locator(".app-root")).toHaveClass(
+        /is-workspace-resizing/,
+      );
+      await captureVisual(page, "workspace-stack-drag-in-progress");
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const panel = document
+              .querySelector(".table-panel")!
+              .getBoundingClientRect();
+            const body = document
+              .querySelector(".table-grid-body")!
+              .getBoundingClientRect();
+            return panel.bottom - body.bottom;
+          }),
+        )
+        .toBeLessThan(3);
+      await page.mouse.up();
+      await expect
+        .poll(() =>
+          tablePanel.evaluate(
+            (element) => element.getBoundingClientRect().height,
+          ),
+        )
+        .toBeGreaterThan(initialTableHeight + 50);
+      await expect
+        .poll(() =>
+          tableScrollBody.evaluate(
+            (element) => element.getBoundingClientRect().height,
+          ),
+        )
+        .toBeGreaterThan(initialScrollBodyHeight + 50);
+
+      const resizedTableHeight = await tablePanel.evaluate(
+        (element) => element.getBoundingClientRect().height,
+      );
+      const resizedFieldHeight = await fieldPanel.evaluate(
+        (element) => element.getBoundingClientRect().height,
+      );
+      const resizedRatio = Number(await resizer.getAttribute("aria-valuenow"));
+      expect(resizedRatio).toBeGreaterThan(initialRatio + 5);
+      expect(resizedFieldHeight).toBeLessThan(initialFieldHeight - 50);
+      await resizer.focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(resizer).toHaveAttribute(
+        "aria-valuenow",
+        String(resizedRatio + 2),
+      );
+      await page.keyboard.press("ArrowUp");
+      await expect(resizer).toHaveAttribute(
+        "aria-valuenow",
+        String(resizedRatio),
+      );
+      await resizer.evaluate((element) => (element as HTMLElement).blur());
+      expect(
+        await page.evaluate(() =>
+          localStorage.getItem("maxiong.workspaceStackRatio.v2"),
+        ),
+      ).not.toBeNull();
+      await expect(page.getByText(/已导入 1 个 PDM/)).toBeHidden();
+      await captureVisual(page, "workspace-stack-resize-light");
+
+      await page.reload();
+      await expect(resizer).toHaveAttribute(
+        "aria-valuenow",
+        String(resizedRatio),
+      );
+      await expect
+        .poll(async () =>
+          Math.abs(
+            (await tablePanel.evaluate(
+              (element) => element.getBoundingClientRect().height,
+            )) - resizedTableHeight,
+          ),
+        )
+        .toBeLessThan(2);
+
+      await page.evaluate(() =>
+        localStorage.setItem("codebear.theme-mode.v1", "dark"),
+      );
+      await page.reload();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await expect(resizer).toHaveAttribute(
+        "aria-valuenow",
+        String(resizedRatio),
+      );
+      await expect(
+        page.locator(".table-grid-body .data-grid-row").first(),
+      ).toBeVisible();
+      await expect(
+        page.locator(".field-grid-body .data-grid-row").first(),
+      ).toBeVisible();
+      await captureVisual(page, "workspace-stack-resize-dark");
+
+      const resetHandle = await resizer.boundingBox();
+      expect(resetHandle).not.toBeNull();
+      const resetX = resetHandle!.x + resetHandle!.width / 2;
+      const resetY = resetHandle!.y + resetHandle!.height / 2;
+      await page.mouse.move(resetX, resetY);
+      await page.mouse.down({ clickCount: 1 });
+      await page.mouse.move(resetX, resetY + 2);
+      await expect(resizer).not.toHaveClass(/is-dragging/);
+      await captureVisual(page, "workspace-click-with-small-movement");
+      await page.mouse.up({ clickCount: 1 });
+      expect(
+        await page.evaluate(() =>
+          localStorage.getItem("maxiong.workspaceStackRatio.v2"),
+        ),
+      ).not.toBeNull();
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+      await expect(resizer).toHaveAttribute(
+        "aria-valuenow",
+        String(initialRatio),
+      );
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            localStorage.getItem("maxiong.workspaceStackRatio.v2"),
+          ),
+        )
+        .toBeNull();
+      await expect
+        .poll(async () =>
+          Math.abs(
+            (await tableScrollBody.evaluate(
+              (element) => element.getBoundingClientRect().height,
+            )) - 192,
+          ),
+        )
+        .toBeLessThan(2);
+      await expect
+        .poll(async () =>
+          Math.abs(
+            (await tablePanel.evaluate(
+              (element) => element.getBoundingClientRect().height,
+            )) - initialTableHeight,
+          ),
+        )
+        .toBeLessThan(2);
+      await captureVisual(page, "workspace-stack-resize-reset-default");
+
+      await page.reload();
+      await expect(resizer).toHaveAttribute(
+        "aria-valuenow",
+        String(initialRatio),
+      );
+      await expect
+        .poll(async () =>
+          Math.abs(
+            (await tablePanel.evaluate(
+              (element) => element.getBoundingClientRect().height,
+            )) - initialTableHeight,
+          ),
+        )
+        .toBeLessThan(2);
+    });
+
+    test("keeps both splitters responsive with a populated PDM", async ({
+      page,
+      browserName,
+    }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/");
+      const projectName = `繁忙分栏-${browserName}-${Date.now()}`;
+      await page.getByRole("button", { name: "新建项目" }).click();
+      await page.getByPlaceholder("请输入名称").fill(projectName);
+      await page.getByRole("button", { name: /确\s*定/ }).click();
+      const projectNode = page
+        .getByRole("treeitem")
+        .filter({ hasText: projectName });
+      await expect(projectNode).toBeVisible();
+
+      const source = await readFile(fixture, "utf8");
+      const tables = Array.from({ length: 36 }, (_, tableIndex) => {
+        const columns = Array.from(
+          { length: 76 },
+          (_, columnIndex) =>
+            `<o:Column Id="o${10000 + tableIndex * 100 + columnIndex}"><a:Name>测试字段${columnIndex}</a:Name><a:Code>field_${columnIndex}</a:Code><a:DataType>VARCHAR2(64)</a:DataType></o:Column>`,
+        ).join("");
+        return `<o:Table Id="o${1000 + tableIndex}"><a:Name>测试表${tableIndex}</a:Name><a:Code>table_${tableIndex}</a:Code><c:Columns>${columns}</c:Columns></o:Table>`;
+      }).join("");
+      const populatedPdm = source.replace(
+        /<c:Tables>[\s\S]*?<\/c:Tables>/,
+        `<c:Tables>${tables}</c:Tables>`,
+      );
+      expect(populatedPdm).not.toBe(source);
+      await projectNode.click({ button: "right" });
+      const chooserPromise = page.waitForEvent("filechooser");
+      await page.getByText("导入 PDM", { exact: true }).click();
+      await (await chooserPromise).setFiles({
+        name: "populated.pdm",
+        mimeType: "application/xml",
+        buffer: Buffer.from(populatedPdm),
+      });
+      await expect(page.getByText(/已导入 1 个 PDM/)).toBeVisible();
+      await projectNode.locator(".ant-tree-switcher").click();
+      await page
+        .getByRole("treeitem")
+        .filter({ hasText: "populated.pdm" })
+        .click();
+      const rows = page.locator(".table-grid-body .data-grid-row");
+      await expect(rows.first()).toBeVisible();
+      await expect(rows.first().locator(".table-row-open")).toContainText(
+        "table_0",
+      );
+      await rows.first().locator(".table-row-open").click();
+      const fieldRows = page.locator(".field-grid-body .data-grid-row");
+      await expect(fieldRows.first()).toBeVisible();
+      await page.locator(".field-grid-body").evaluate((body) => {
+        body.scrollTop = 60 * 36;
+      });
+      await expect(fieldRows.first()).toBeVisible();
+
+      const sidebar = page.locator(".sidebar-resizer");
+      const initialSidebarWidth = await page
+        .locator(".project-navigator")
+        .evaluate((node) => node.getBoundingClientRect().width);
+      const sidebarBox = await sidebar.boundingBox();
+      expect(sidebarBox).not.toBeNull();
+      await page.mouse.move(
+        sidebarBox!.x + sidebarBox!.width / 2,
+        sidebarBox!.y + 120,
+      );
+      await page.mouse.down();
+      await page.mouse.move(
+        sidebarBox!.x + sidebarBox!.width / 2 + 60,
+        sidebarBox!.y + 120,
+        { steps: 10 },
+      );
+      await expect
+        .poll(() =>
+          sidebar.boundingBox().then((rect) => rect!.x - sidebarBox!.x),
+        )
+        .toBeGreaterThan(40);
+      expect(
+        await page
+          .locator(".project-navigator")
+          .evaluate((node) => node.getBoundingClientRect().width),
+      ).toBeCloseTo(initialSidebarWidth, 0);
+      await captureVisual(page, "populated-sidebar-drag");
+      await page.mouse.up();
+      await expect
+        .poll(() =>
+          page
+            .locator(".project-navigator")
+            .evaluate((node) => node.getBoundingClientRect().width),
+        )
+        .toBeGreaterThan(initialSidebarWidth + 40);
+
+      const divider = page.locator(".workspace-stack-resizer");
+      const initialTableHeight = await page
+        .locator(".table-panel")
+        .evaluate((node) => node.getBoundingClientRect().height);
+      const dividerBox = await divider.boundingBox();
+      expect(dividerBox).not.toBeNull();
+      await page.mouse.move(
+        dividerBox!.x + dividerBox!.width / 2,
+        dividerBox!.y + dividerBox!.height / 2,
+      );
+      await page.mouse.down();
+      await page.mouse.move(
+        dividerBox!.x + dividerBox!.width / 2,
+        dividerBox!.y + dividerBox!.height / 2 + 85,
+        { steps: 10 },
+      );
+      await expect
+        .poll(() =>
+          divider.boundingBox().then((rect) => rect!.y - dividerBox!.y),
+        )
+        .toBeGreaterThan(50);
+      expect(
+        await page
+          .locator(".table-panel")
+          .evaluate((node) => node.getBoundingClientRect().height),
+      ).toBeCloseTo(initialTableHeight, 0);
+      await expect(fieldRows.first()).toBeVisible();
+      await captureVisual(page, "populated-workspace-drag");
+      await page.mouse.up();
+      await expect
+        .poll(() =>
+          page
+            .locator(".table-panel")
+            .evaluate((node) => node.getBoundingClientRect().height),
+        )
+        .toBeGreaterThan(initialTableHeight + 50);
     });
 
     test("keeps an inactive dark table-tab close hover uniform", async ({

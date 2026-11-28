@@ -398,27 +398,9 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
   gap: 8px;
 }
 
-.preferences-startup-setting {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.preferences-startup-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.preferences-startup-copy .preferences-setting-label {
-  flex: none;
-}
-
 .preferences-startup-hint {
+  display: block;
+  margin-top: 5px;
   color: var(--cb-text-secondary);
   font-size: 10px;
   line-height: 1.35;
@@ -427,10 +409,6 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
 .preferences-startup-hint.is-error {
   color: var(--cb-text);
   font-weight: 600;
-}
-
-.preferences-startup-setting .ant-switch {
-  flex: 0 0 auto;
 }
 
 .preferences-setting-label {
@@ -803,6 +781,16 @@ html[data-theme="dark"] .navigator-footer {
 
 html[data-theme="dark"] .workspace-stack {
   background: var(--cb-page-bg) !important;
+}
+
+html[data-theme="dark"] .workspace-stack-resizer::after {
+  background: var(--cb-accent-border);
+}
+
+html[data-theme="dark"] .workspace-stack-resizer:hover::after,
+html[data-theme="dark"] .workspace-stack-resizer:focus-visible::after,
+html[data-theme="dark"] .workspace-stack-resizer.is-dragging::after {
+  background: var(--cb-accent);
 }
 
 html[data-theme="dark"] .ant-modal-container {

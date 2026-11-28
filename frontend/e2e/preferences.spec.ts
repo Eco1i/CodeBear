@@ -16,16 +16,20 @@ test("shows the current-user login startup setting for this runtime", async ({
   };
 
   await page.getByRole("button", { name: "打开偏好设置" }).click();
-  const startupSwitch = page.getByRole("switch", { name: "开机自启" });
-  await expect(startupSwitch).toBeVisible();
-  await expect(startupSwitch).toHaveAttribute(
-    "aria-checked",
-    String(startup.enabled),
-  );
-  if (startup.supported) {
-    await expect(startupSwitch).toBeEnabled();
+  const startupControl = page.getByRole("radiogroup", {
+    name: "开机自启",
+  });
+  const startupEnabledOption = page.getByRole("radio", { name: "开启" });
+  await expect(startupControl).toBeVisible();
+  if (startup.enabled) {
+    await expect(startupEnabledOption).toBeChecked();
   } else {
-    await expect(startupSwitch).toBeDisabled();
+    await expect(startupEnabledOption).not.toBeChecked();
+  }
+  if (startup.supported) {
+    await expect(startupEnabledOption).toBeEnabled();
+  } else {
+    await expect(startupEnabledOption).toBeDisabled();
   }
 
   const preferencePopover = page.locator(".preferences-popover");
@@ -43,7 +47,9 @@ test("shows the current-user login startup setting for this runtime", async ({
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.getByRole("button", { name: "打开偏好设置" }).click();
-  await expect(page.getByRole("switch", { name: "开机自启" })).toBeVisible();
+  await expect(
+    page.getByRole("radiogroup", { name: "开机自启" }),
+  ).toBeVisible();
   await expect(preferencePopover).toBeVisible();
   await expect(preferencePopover).toHaveCSS("opacity", "1");
   await page.screenshot({

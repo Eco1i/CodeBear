@@ -121,6 +121,83 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Build and verify macOS arm64 test package
         run: ./build-release.sh
+      - name: Inspect mounted macOS package in WebKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '\r\n' < VERSION)"
+          dmg="$PWD/release/CodeBear-v${version}-mac-arm64.dmg"
+          temp="$(mktemp -d "${RUNNER_TEMP}/codebear-macos-visual-XXXXXXXX")"
+          mount="$temp/mount"
+          mkdir -p "$mount"
+          mounted=false
+          app_pid=""
+          cleanup() {
+            if [[ -n "$app_pid" ]]; then
+              kill "$app_pid" 2>/dev/null || true
+              wait "$app_pid" 2>/dev/null || true
+            fi
+            if [[ "$mounted" == true ]]; then
+              hdiutil detach "$mount" -quiet || true
+            fi
+            if [[ -d "$temp" ]] &&
+               [[ "$temp" == "${RUNNER_TEMP}/codebear-macos-visual-"* ]]; then
+              rm -rf -- "$temp"
+            fi
+          }
+          trap cleanup EXIT
+          hdiutil attach -nobrowse -readonly \
+            -mountpoint "$mount" "$dmg" > /dev/null
+          mounted=true
+          port="$(python3 - <<'PY'
+          import socket
+          with socket.socket() as server:
+              server.bind(("127.0.0.1", 0))
+              print(server.getsockname()[1])
+          PY
+          )"
+          MAXIONG_APP_DATA_DIR="$temp/data" MAXIONG_SUPPRESS_DIALOGS=1 \
+            "$mount/CodeBear.app/Contents/MacOS/CodeBear" \
+            --no-browser --no-tray --port "$port" > "$temp/app.log" 2>&1 &
+          app_pid=$!
+          python3 - "$port" "$version" <<'PY'
+          import json
+          import sys
+          import time
+          import urllib.request
+          port, version = sys.argv[1:]
+          for _ in range(150):
+              try:
+                  address = f"http://127.0.0.1:{port}/api/health"
+                  with urllib.request.urlopen(address, timeout=1) as response:
+                      health = json.load(response)
+                  if (health.get("status") == "ok" and
+                          health.get("version") == version):
+                      break
+              except OSError:
+                  time.sleep(0.2)
+          else:
+              raise RuntimeError("macOS DMG did not become healthy")
+          PY
+          cd frontend
+          npx playwright install webkit
+          grep_pattern='shows the current-user login startup setting'
+          grep_pattern+='|keeps the sidebar layout in sync'
+          grep_pattern+='|scrolls the project tree'
+          grep_pattern+='|resizes the table and field panels vertically'
+          grep_pattern+='|keeps both splitters responsive with a populated PDM'
+          CODEBEAR_BASE_URL="http://127.0.0.1:$port" \
+            CODEBEAR_VISUAL_PREFIX="mac-arm64-package" \
+            npm run test:e2e -- --project=webkit --grep "$grep_pattern"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-arm64-package-visual
+          path: |
+            output/playwright/mac-arm64-package-*.png
+            output/playwright/test-results/**/startup-preferences*.png
+          if-no-files-found: warn
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           name: macos-arm64-test-package

@@ -4,6 +4,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  container: project-navigator / inline-size;
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 7px 0 0 7px;
@@ -62,11 +63,32 @@
   color: #7587a2;
 }
 
+@container project-navigator (max-width: 220px) {
+  .navigator-toolbar {
+    padding-right: 3px;
+    padding-left: 8px;
+  }
+
+  .navigator-title {
+    gap: 5px;
+    font-size: 11px;
+  }
+
+  .navigator-actions > .ant-btn:first-child {
+    display: none;
+  }
+}
+
 .navigator-tree {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  scrollbar-width: none;
   padding: 5px 7px 12px;
+}
+
+.navigator-tree::-webkit-scrollbar {
+  display: none;
 }
 
 .navigator-tree .ant-tree {
@@ -415,9 +437,71 @@
   min-height: 0;
   padding: 10px;
   display: grid;
-  grid-template-rows: 276px minmax(0, 1fr);
-  row-gap: 8px;
+  grid-template-rows:
+    minmax(0, var(--workspace-table-track, 38fr))
+    10px
+    minmax(0, var(--workspace-field-track, 62fr));
   background: #f7f9fc;
+}
+
+.workspace-stack.is-default-height .table-grid-body {
+  flex-basis: var(--workspace-default-table-body-height, 192px);
+}
+
+.workspace-stack-resizer {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.workspace-stack-resizer::before {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: rgba(52, 120, 212, 0.75);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workspace-stack-resizer.is-dragging::before {
+  opacity: 1;
+}
+
+.workspace-stack-resizer::after {
+  width: 36px;
+  height: 2px;
+  border-radius: 2px;
+  background: #cbd8e8;
+  content: "";
+  opacity: 0.8;
+  pointer-events: none;
+  transition:
+    opacity 140ms ease,
+    background-color 140ms ease;
+}
+
+.workspace-stack-resizer:hover::after,
+.workspace-stack-resizer:focus-visible::after,
+.workspace-stack-resizer.is-dragging::after {
+  background: #8fb7e8;
+  opacity: 1;
+}
+
+.workspace-stack-resizer:focus-visible {
+  outline: 2px solid rgba(52, 120, 212, 0.42);
+  outline-offset: -2px;
+}
+
+.app-root.is-workspace-resizing,
+.app-root.is-workspace-resizing * {
+  cursor: row-resize;
+  user-select: none;
 }
 
 .panel-shell {
